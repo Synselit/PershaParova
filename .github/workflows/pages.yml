@@ -1,0 +1,50 @@
+name: PHP and GitHub Pages
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Check PHP and JavaScript
+        run: |
+          find app content public scripts views -name '*.php' -print0 | xargs -0 -n 1 php -l
+          node --check public/assets/site.js
+      - name: Build and check static output
+        run: |
+          php scripts/build-static.php
+          test -s dist/index.html
+          grep -q 'name="robots" content="noindex' dist/index.html
+          test -f dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
